@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Patang Udaan</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#7fd3f7">
+<meta name="claude:search" content="Patang Udaan is a small arcade game where you fly a kite, collect ladoos and dodge crows. Drag with a finger or mouse, or use arrow keys. It has a bright sky look, with Hinglish text.">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--sky:#7fd3f7;--ink:#1d2455;--card:#fff6d8;--pink:#e8246d;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--sky:#1b2260;--ink:#fff3c4;--card:#2b3378}}
+:root[data-theme=dark]{color-scheme:dark;--sky:#1b2260;--ink:#fff3c4;--card:#2b3378}
+html,body{margin:0;height:100%}
+body{background:var(--sky);color:var(--ink);font-family:"Baloo 2",system-ui,sans-serif;overflow:hidden;position:relative}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;top:8px;left:14px;right:14px;display:flex;justify-content:space-between;font-size:1.2rem;font-weight:800;pointer-events:none}
+#box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(82%,320px);background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:18px;text-align:center;max-height:88%;overflow:auto;box-sizing:border-box}
+#sb{white-space:pre-line;margin-top:10px;font-weight:800}
+#box p{margin:8px 0}
+h1{margin:0;font-size:2.2rem;line-height:1.1}
+button{font:800 1.2rem "Baloo 2",system-ui,sans-serif;background:var(--pink);color:#fff;border:0;border-radius:99px;padding:8px 28px;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Patang game"></canvas>
+<div id="hud"><span id="s"></span><span id="l"></span></div>
+<div id="box"><h1>Patang Udaan</h1><p id="m">Ungli ya mouse ghumakar patang udao. Ladoo pakdo, kauwon se bacho. Lagataar ladoo se combo banta hai.</p><p>Patang chuno: <select id="kt" aria-label="Patang chuno"><option value="#e8246d,#ffc400">Gulabi</option><option value="#17a866,#b6e63a">Hari</option><option value="#6a35d9,#ff7a1a">Jamuni</option><option value="#e11d2e,#ffffff">Laal-Safed</option><option value="#0b63d1,#35d6e8">Neeli</option><option value="#111111,#ffd000">Kaali-Peeli</option><option value="#ff7a00,#138808">Kesari-Hari</option><option value="custom">Apne rang</option></select></p><p>Apne rang: <input type="color" id="c1" value="#ff3399" aria-label="Pehla rang"> <input type="color" id="c2" value="#33ccff" aria-label="Doosra rang"></p><p><input id="nm" maxlength="12" placeholder="Aapka naam" aria-label="Aapka naam"></p><p><label><input type="checkbox" id="snd" checked> Awaaz</label></p><button id="b">Udao!</button><div id="sb"></div></div>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d');
+let W,H,k={x:0,y:0},t={x:0,y:0},items=[],on=false,score,lives,combo,time,safe,next,last,best=0,keys={};
+try{best=+localStorage.getItem('patang')||0}catch(e){}
+function size(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();k.x=t.x=W/2;k.y=t.y=H*.7;
+function point(e){const r=c.getBoundingClientRect();t.x=e.clientX-r.left;t.y=e.clientY-r.top-(e.pointerType==='touch'?60:0)}
+c.onpointerdown=c.onpointermove=point;
+onkeydown=e=>{keys[e.key]=1;if(e.key.startsWith('Arrow'))e.preventDefault()};onkeyup=e=>keys[e.key]=0;
+let ac,level=1;
+function beep(f,d){if(!$('snd').checked||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+function hud(){$('s').textContent='Level '+level+'  Score '+score+(combo>1?'  x'+Math.min(combo,5):'');$('l').textContent='❤️'.repeat(lives)}
+$('b').onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}level=1;score=0;lives=3;combo=0;time=0;safe=0;next=0;items=[];on=true;$('box').hidden=true;hud()};
+let board=[];
+try{board=JSON.parse(localStorage.getItem('patang-board'))||[];$('nm').value=localStorage.getItem('patang-name')||''}catch(e){}
+function showBoard(){$('sb').textContent=board.length?'Scoreboard\n'+board.map((r,i)=>(i+1)+'. '+r.n+': '+r.s).join('\n'):''}
+showBoard();
+$('c1').oninput=$('c2').oninput=()=>$('kt').value='custom';
+function spawn(){
+ const crow=Math.random()<Math.min(.3+time/150,.65),left=Math.random()<.5,v=90+level*30+time;
+ items.push(crow?{crow,x:left?-30:W+30,y:40+Math.random()*(H-90),vx:(left?1:-1)*v,vy:0}:{crow,x:30+Math.random()*(W-60),y:-30,vx:0,vy:v*.8});
+}
+function emoji(ch,px,py,s,flip){x.save();x.translate(px,py);if(flip)x.scale(-1,1);x.font=s+'px serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#000';x.fillText(ch,0,0);x.restore()}
+function kite(now){
+ const {x:a,y:b}=k;
+ x.strokeStyle='#fff';x.lineWidth=1.5;x.beginPath();x.moveTo(a,b);x.quadraticCurveTo(a+30,(b+H)/2,W/2,H);x.stroke();
+ x.save();x.translate(a,b);x.rotate((t.x-a)/300);
+ if(safe>0&&Math.floor(now/100)%2)x.globalAlpha=.35;
+ ($('kt').value==='custom'?[$('c1').value,$('c2').value]:$('kt').value.split(',')).map((col,i)=>[col,i?28:-28]).forEach(([col,px])=>{x.fillStyle=col;x.beginPath();x.moveTo(0,-34);x.lineTo(px,0);x.lineTo(0,34);x.fill()});
+ x.strokeStyle='#1d2455';x.beginPath();x.moveTo(0,-34);x.lineTo(0,34);x.moveTo(-28,0);x.quadraticCurveTo(0,-30,28,0);x.stroke();
+ x.fillStyle='#17a866';x.beginPath();x.moveTo(0,34);x.lineTo(-12,50);x.lineTo(12,50);x.fill();x.restore();
+}
+function frame(now){
+ const dt=Math.min((now-(last||now))/1000,.05);last=now;
+ x.clearRect(0,0,W,H);
+ x.fillStyle='rgba(255,255,255,.3)';
+ for(let i=0;i<4;i++){const px=(now/60+i*230)%(W+140)-70,py=70+i*H/5;x.beginPath();x.arc(px,py,22,0,7);x.arc(px+26,py-8,28,0,7);x.arc(px+54,py,20,0,7);x.fill()}
+ const step=420*dt;
+ t.x+=((keys.ArrowRight||0)-(keys.ArrowLeft||0))*step;t.y+=((keys.ArrowDown||0)-(keys.ArrowUp||0))*step;
+ t.x=Math.max(28,Math.min(W-28,t.x));t.y=Math.max(40,Math.min(H-55,t.y));
+ const f=1-Math.pow(.002,dt);k.x+=(t.x-k.x)*f;k.y+=(t.y-k.y)*f;
+ if(on){
+  time+=dt;safe-=dt;next-=dt;
+  if(next<=0){spawn();next=Math.max(.35,.9-time/100)}
+  items=items.filter(o=>{
+   o.x+=o.vx*dt;o.y+=o.vy*dt;
+   if(Math.hypot(o.x-k.x,o.y-k.y)<38){
+    if(!o.crow){combo++;score+=10*Math.min(combo,5);const n=1+Math.floor(score/200);if(n>level){level=n;beep(1320,.4)}else beep(880,.12);hud();return false}
+    if(safe<=0){beep(160,.35);lives--;combo=0;safe=1.5;hud();return false}
+   }
+   if(!o.crow&&o.y>H+30){combo=0;hud();return false}
+   return o.x>-50&&o.x<W+50;
+  });
+  if(lives<=0){
+   on=false;best=Math.max(best,score);
+   const n=$('nm').value.trim()||'Khiladi';if(score>0)board=[...board,{n,s:score}].sort((a,b)=>b.s-a.s).slice(0,5);showBoard();
+   try{localStorage.setItem('patang',best);localStorage.setItem('patang-board',JSON.stringify(board));localStorage.setItem('patang-name',$('nm').value)}catch(e){}
+   $('m').textContent='Patang kat gayi! Score: '+score+'. Best: '+best;$('b').textContent='Phir se udao';$('box').hidden=false;
+  }
+ }
+ items.forEach(o=>{
+  if(o.crow)emoji('🐦‍⬛',o.x,o.y,40,o.vx>0);
+  else{x.fillStyle='#ff9f1c';x.beginPath();x.arc(o.x,o.y,15,0,7);x.fill();x.fillStyle='#ffe08a';[[-5,-4],[6,-1],[-1,7]].forEach(([p,q])=>{x.beginPath();x.arc(o.x+p,o.y+q,2.5,0,7);x.fill()})}
+ });
+ kite(now);requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body>
+</html>
